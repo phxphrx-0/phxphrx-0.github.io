@@ -302,12 +302,13 @@ async function copyText(t, statusEl){ try { await navigator.clipboard.writeText(
 function errCopy(e){ const c = e && e.code;
   if (c === "no_key") return "先在上面貼上你的 Gemini 金鑰。";
   if (c === "bad_key") return "Gemini 金鑰無效或沒有權限，請到 Google AI Studio 重新複製一次。";
-  if (c === "rate_limited") return "Gemini 免費額度用完或用得太快，請等一分鐘再試；如果一直這樣，可能是今天的額度用完了。";
+  if (c === "rate_limited") return "Gemini 免費額度用完或用得太快，請等一分鐘再試；如果一直這樣，可能是今天的額度用完了。（" + String(e.message || "").slice(0, 100) + "）";
   if (c === "region") return "Google 不支援從你目前的所在地使用 Gemini。";
   if (c === "no_model") return "找不到設定的 Gemini 模型，請通知網站管理者。";
   if (c === "network") return "連不到 Google，請檢查網路後再試一次。";
   if (c === "refused") return "AI 拒絕了這段內容，請換個說法。";
-  if (c === "timeout") return "Google 太久沒有回應（超過 45 秒），請再試一次。";
+  if (c === "timeout") return "Google 太久沒有回應，試過的模型都逾時了，請稍後再試。";
+  if (c === "overloaded") return "Google 目前太忙，請稍後再試。";
   if (c === "api_error" || c === "bad_json" || c === "empty") return "AI 回應有問題，請再試一次。（" + String(e.message || c).slice(0, 120) + "）";
   return "角色沒有回應，請再試一次。"; }
 function people(run){ return run.cond.people === "multi" ? [CHEN, YI] : [CHEN]; }
@@ -589,7 +590,7 @@ function paintKey(){ const k = BK.getKey(); $("gkey").value = ""; $("gkey").plac
 $("btnKeySave").onclick = async () => { const v = $("gkey").value.trim(), st = $("gkeyStatus"); st.classList.remove("error");
   if (!v && !BK.getKey()){ st.classList.add("error"); st.textContent = "先貼上金鑰。"; return; }
   const old = BK.getKey(); if (v) BK.setKey(v); st.textContent = "測試中，通常幾秒內完成⋯"; $("btnKeySave").disabled = true;
-  try { await BK.testKey(); st.textContent = "金鑰可以用，已儲存在這台裝置。可以按下面的「開始」了。"; paintKey(); }
+  try { const r = await BK.testKey(); st.textContent = `金鑰可以用，已儲存在這台裝置（模型 ${r.model}，回應 ${r.sec} 秒）。可以按下面的「開始」了。`; paintKey(); }
   catch (e){ if (v && e && e.code === "bad_key") BK.setKey(old); st.classList.add("error"); st.textContent = errCopy(e); paintKey(); }
   $("btnKeySave").disabled = false; };
 $("gkey").onkeydown = e => { if (e.key === "Enter") $("btnKeySave").click(); };

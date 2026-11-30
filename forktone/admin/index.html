@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Forktone 同場・數據後台</title>
+<style>
+.viz-root{color-scheme:dark;
+  --bg:#121212;--surface-1:#191919;--surface-2:#222;--line:#333;--grid:#2a2a2a;
+  --text-primary:#efefef;--text-secondary:#9c9c9c;--text-muted:#777;
+  --series-1:#338ced;--series-2:#e76624;--series-3:#00a888;
+  --seq-1:#1757ac;--seq-2:#2370cd;--seq-3:#338ced;--seq-4:#6aabf1;
+  --good:#0aac23;--critical:#dc3c3d;--accent:#338ced}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text-primary);font:15px/1.6 -apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif}
+main{max-width:1180px;margin:0 auto;padding:22px 18px 60px}
+h1{font-size:22px;margin:0 0 2px}h2{font-size:16px;margin:0 0 10px}
+.muted{color:var(--text-secondary)}.small{font-size:13px}
+.panel{background:var(--surface-1);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-top:14px}
+button,select,input{font:inherit;color:var(--text-primary);background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:7px 12px}
+button{cursor:pointer}button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button:disabled{opacity:.5;cursor:default}
+input[type=email],input[type=password]{width:100%;max-width:320px;display:block;margin:6px 0 10px}
+.err{color:#ff8a8a}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin-top:14px}
+.kpi{background:var(--surface-1);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.kpi b{display:block;font-size:26px;font-variant-numeric:tabular-nums;line-height:1.2}
+.kpi span{color:var(--text-secondary);font-size:13px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px}
+.grid2 .panel{margin-top:0}
+.chart{position:relative}.chart svg{display:block;width:100%;height:auto;overflow:visible}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--text-secondary);margin:-4px 0 6px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.tip{position:fixed;pointer-events:none;background:#000;border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:13px;z-index:20;display:none;max-width:260px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--text-secondary);font-weight:600;position:sticky;top:0;background:var(--surface-1)}
+tbody tr{cursor:pointer}tbody tr:hover,tbody tr:focus{background:var(--surface-2);outline:none}
+.scroll{max-height:460px;overflow:auto}
+.tag{display:inline-block;padding:0 6px;border-radius:6px;font-size:12px;background:var(--surface-2);color:var(--text-secondary)}
+.chat{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.chat div{padding:6px 10px;border-radius:8px;background:var(--surface-2);max-width:80%}
+.chat .me{align-self:flex-end;background:#1d3b66}
+.chat .act{color:var(--text-secondary);font-size:12px}
+.fb{border-left:3px solid var(--line);padding:4px 10px;margin:8px 0}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+</style>
+</head>
+<body class="viz-root">
+<main>
+  <div class="top">
+    <div><h1>Forktone 同場・數據後台</h1><div class="muted small" id="who"></div></div>
+    <div class="bar"><button id="btnReload" hidden>重新載入</button><button id="btnCsv" hidden>匯出 CSV</button><button id="btnLogout" hidden>登出</button></div>
+  </div>
+
+  <section class="panel" id="loginPanel" hidden>
+    <h2>管理者登入</h2>
+    <p class="muted small">只有列在管理者名單裡的帳號看得到資料。帳號在 Supabase 的 Authentication → Users 建立。</p>
+    <form id="loginForm">
+      <label class="small">Email<input type="email" id="email" autocomplete="username" required></label>
+      <label class="small">密碼<input type="password" id="password" autocomplete="current-password" required></label>
+      <button class="primary" type="submit" id="btnLogin">登入</button>
+    </form>
+    <p class="err small" id="loginErr"></p>
+  </section>
+
+  <p class="err" id="fatal"></p>
+
+  <div id="dash" hidden>
+    <section class="panel">
+      <div class="bar">
+        <label class="small">期間 <select id="fPeriod"><option value="7">最近 7 天</option><option value="30" selected>最近 30 天</option><option value="90">最近 90 天</option><option value="0">全部</option></select></label>
+        <label class="small">場景 <select id="fScene"><option value="">全部場景</option></select></label>
+        <label class="small">人數 <select id="fPeople"><option value="">全部</option><option value="multi">三方</option><option value="solo">一對一</option></select></label>
+        <label class="small"><input type="checkbox" id="fTest"> 包含測試資料</label>
+        <span class="muted small" id="loadedAt"></span>
+      </div>
+    </section>
+
+    <div class="kpis" id="kpis"></div>
+
+    <div class="grid2" style="margin-top:14px">
+      <section class="panel"><h2>每天的局數</h2><div class="chart" id="cDaily"></div></section>
+      <section class="panel"><h2>玩家走到哪一步</h2><div class="chart" id="cFunnel"></div></section>
+      <section class="panel"><h2>答對率：場景 × 人數</h2><div class="legend" id="lAcc"></div><div class="chart" id="cAcc"></div></section>
+      <section class="panel"><h2>把握程度：玩之前 → 玩之後（平均，1–5）</h2><div class="legend" id="lConf"></div><div class="chart" id="cConf"></div></section>
+      <section class="panel"><h2>中途離開時講到第幾次</h2><div class="chart" id="cDrop"></div></section>
+      <section class="panel"><h2>角色有沒有出戲</h2><div class="chart" id="cWeird"></div></section>
+      <section class="panel"><h2>玩家說自己怎麼看出來的</h2><div class="legend" id="lCue"></div><div class="chart" id="cCue"></div></section>
+      <section class="panel"><h2>最新回饋</h2><div id="feedback" class="scroll" style="max-height:300px"></div></section>
+    </div>
+
+    <section class="panel">
+      <h2>每一局 <span class="muted small" id="tblCount"></span></h2>
+      <div class="scroll"><table><thead><tr><th>時間</th><th>玩家</th><th>狀態</th><th>場景</th><th>人數</th><th>發言</th><th>用時</th><th>答對</th><th>把握 前→後</th><th>再練</th><th>分享</th></tr></thead><tbody id="tbody"></tbody></table></div>
+    </section>
+
+    <section class="panel" id="detail" hidden></section>
+  </div>
+</main>
+<div class="tip" id="tip" role="status"></div>
+
+<script src="../config.js?v=202611302258"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+"use strict";
+const LABELS = {"office":{"title":"職場｜三方會談","A":"小陳","B":"怡君","reasons":{"family":"家裡有人需要照顧","resent":"對你當主管不服","seconded":"被別人交代了其他工作"},"stances":{"a":"站在小陳那邊","record":"想留下書面改善紀錄","safe":"只想不要出事"}},"family":{"title":"家庭｜晚餐桌上","A":"爸爸","B":"媽媽","reasons":{"money":"擔心家裡的經濟","regret":"自己年輕時創業失敗過","face":"在意親戚和同事的眼光"},"stances":{"a":"其實支持你","dad":"跟爸爸同一陣線","peace":"只想不要吵起來"}},"couple":{"title":"伴侶｜咖啡廳","A":"小安","B":"Kevin","reasons":{"offer":"收到外地的工作機會","unheard":"覺得你都沒在聽她說話","family":"家裡在催結婚"},"stances":{"a":"知道內情、站在小安那邊","you":"想幫你們把話講開","himself":"自己對小安有好感"}},"school":{"title":"師生｜親師生面談","A":"小宇","B":"小宇媽媽","reasons":{"work":"晚上在打工","excluded":"在班上被排擠","meaning":"覺得選錯組、讀不下去"},"stances":{"a":"護著孩子","strict":"覺得孩子在偷懶","hiding":"知道原因，但不想讓學校知道"}}};
+const ACTS = {"none":"","cross":"雙手抱胸","lean":"身體前傾","away":"別過頭","nod":"點頭","shake":"搖頭","sigh":"嘆了口氣","head":"扶著額頭","shrug":"攤手","point":"指了一下","slam":"拍了一下桌子","rise":"站了起來"};
+const $ = id => document.getElementById(id);
+const C = window.TC_CONFIG || {};
+const S = { rows: [], view: [] };
+const STATUS = { started: "剛開始", playing: "對話中", ended: "沒做完問答", done: "完成" };
+const PEOPLE = { multi: "三方", solo: "一對一" };
+const WEIRD = { no: "沒有", some: "有一點", yes: "很明顯" };
+const CUES = { words: "說了什麼", act: "動作", gaze: "眼神", context: "情境", guess: "用猜的" };
+const sceneName = k => (LABELS[k] && LABELS[k].title) || k || "—";
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const pct = (a, b) => b ? Math.round(a / b * 100) + "%" : "—";
+const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+const f1 = x => x == null ? "—" : (Math.round(x * 10) / 10).toFixed(1);
+const fmtTime = s => s ? new Date(s).toLocaleString("zh-TW", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }) : "";
+const dayKey = d => { const x = new Date(d); return x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0"); };
+const isDone = r => r.status === "done";
+const reachedEnd = r => r.status === "done" || r.status === "ended" || r.ended;
+
+/* ---------- 登入 ---------- */
+if (!C.SUPABASE_URL || !C.SUPABASE_KEY || !window.supabase) { $("fatal").textContent = "config.js 沒有 Supabase 設定，或 Supabase 套件沒有載入。"; }
+const sb = window.supabase && C.SUPABASE_URL ? window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true, storageKey: "forktone-admin" } }) : null;
+
+async function boot() {
+  if (!sb) return;
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session || session.user.is_anonymous) { showLogin(); return; }
+  $("who").textContent = "已登入：" + (session.user.email || session.user.id);
+  $("btnLogout").hidden = false;
+  const { data: admin, error } = await sb.rpc("is_admin");
+  if (error || admin !== true) { $("fatal").textContent = "這個帳號不在管理者名單裡。請在 Supabase 的 SQL Editor 把它加進 admins 表。"; return; }
+  $("btnReload").hidden = $("btnCsv").hidden = false; $("dash").hidden = false;
+  await load();
+}
+function showLogin() { $("loginPanel").hidden = false; $("email").focus(); }
+$("loginForm").onsubmit = async e => {
+  e.preventDefault(); $("loginErr").textContent = ""; $("btnLogin").disabled = true;
+  const { error } = await sb.auth.signInWithPassword({ email: $("email").value.trim(), password: $("password").value });
+  $("btnLogin").disabled = false;
+  if (error) { $("loginErr").textContent = /invalid/i.test(error.message) ? "Email 或密碼不對。" : "登入失敗：" + error.message; return; }
+  $("password").value = ""; $("loginPanel").hidden = true; boot();
+};
+$("btnLogout").onclick = async () => { await sb.auth.signOut(); location.reload(); };
+
+/* ---------- 載入 ---------- */
+async function load() {
+  $("btnReload").disabled = true; $("loadedAt").textContent = "載入中⋯";
+  try {
+    const out = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await sb.from("runs").select("id,player,status,data,created_at,updated_at").order("created_at", { ascending: false }).range(from, from + 999);
+      if (error) throw error;
+      for (const r of data) out.push({ ...(r.data || {}), id: r.id, player: r.player, status: r.status || (r.data && r.data.status), created: r.created_at, updated: r.updated_at });
+      if (data.length < 1000) break;
+    }
+    S.rows = out;
+    const scenes = [...new Set(out.map(r => r.scene).filter(Boolean))];
+    const sel = $("fScene"), cur = sel.value; sel.length = 1;
+    for (const k of Object.keys(LABELS).concat(scenes.filter(k => !LABELS[k]))) if (scenes.includes(k)) sel.add(new Option(sceneName(k), k));
+    sel.value = cur;
+    $("loadedAt").textContent = "資料時間 " + fmtTime(new Date());
+    render();
+  } catch (e) { $("fatal").textContent = "載入失敗：" + (e.message || e); $("loadedAt").textContent = ""; }
+  $("btnReload").disabled = false;
+}
+$("btnReload").onclick = load;
+for (const id of ["fPeriod", "fScene", "fPeople", "fTest"]) $(id).onchange = render;
+
+function filtered() {
+  const days = +$("fPeriod").value, since = days ? Date.now() - days * 864e5 : 0;
+  return S.rows.filter(r => ($("fTest").checked || !r.test) && (!since || new Date(r.created).getTime() >= since)
+    && (!$("fScene").value || r.scene === $("fScene").value) && (!$("fPeople").value || r.people === $("fPeople").value));
+}
+
+/* ---------- 畫面 ---------- */
+function render() {
+  const R = S.view = filtered(), done = R.filter(isDone);
+  const correctRate = avg(done.filter(r => r.total).map(r => r.correct / r.total));
+  const kp = [
+    ["局數", R.length], ["玩家數", new Set(R.map(r => r.player)).size],
+    ["完成問答", pct(done.length, R.length)], ["平均答對率", correctRate == null ? "—" : Math.round(correctRate * 100) + "%"],
+    ["平均發言次數", f1(avg(R.filter(r => r.turns != null).map(r => r.turns)))], ["平均用時（分）", f1(avg(R.filter(r => r.durSec).map(r => r.durSec / 60)))],
+    ["玩完後再練", pct(done.filter(r => r.replayed).length, done.length)], ["按了分享", pct(done.filter(r => r.shareClicks).length, done.length)],
+  ];
+  $("kpis").innerHTML = kp.map(([k, v]) => `<div class="kpi"><b>${esc(v)}</b><span>${esc(k)}</span></div>`).join("");
+
+  // 每天局數
+  const days = +$("fPeriod").value || Math.max(7, Math.min(120, Math.ceil((Date.now() - Math.min(...R.map(r => new Date(r.created).getTime()), Date.now())) / 864e5) + 1));
+  const cats = [], vals = [];
+  for (let i = days - 1; i >= 0; i--) { const d = new Date(Date.now() - i * 864e5); const k = dayKey(d); cats.push(k); vals.push(R.filter(r => dayKey(r.created) === k).length); }
+  bars($("cDaily"), { cats, catLabel: k => k.slice(5).replace("-", "/"), series: [{ name: "局數", color: "var(--series-1)", values: vals }], tip: (i) => `${cats[i]}：${vals[i]} 局`, every: Math.ceil(days / 10) });
+
+  // 漏斗
+  const steps = [["開始", R.length], ["至少講一句", R.filter(r => (r.turns || 0) >= 1).length], ["講完對話", R.filter(reachedEnd).length], ["完成問答", done.length]];
+  hbars($("cFunnel"), steps.map(([k, v], i) => ({ label: k, value: v, note: i ? pct(v, R.length) : "", color: ["var(--seq-4)", "var(--seq-3)", "var(--seq-2)", "var(--seq-1)"][i] })));
+
+  // 答對率：場景 × 人數
+  const sc = Object.keys(LABELS).filter(k => done.some(r => r.scene === k));
+  const accSeries = ["multi", "solo"].map((p, j) => ({ name: PEOPLE[p], color: `var(--series-${j + 1})`, values: sc.map(k => { const a = done.filter(r => r.scene === k && r.people === p && r.total); return a.length ? Math.round(avg(a.map(r => r.correct / r.total)) * 100) : null; }), n: sc.map(k => done.filter(r => r.scene === k && r.people === p && r.total).length) }));
+  legend($("lAcc"), accSeries);
+  bars($("cAcc"), { cats: sc, catLabel: k => sceneName(k).split("｜")[0], series: accSeries, max: 100, unit: "%", labels: true, tip: (i, s) => `${sceneName(sc[i])}・${s.name}：${s.values[i] == null ? "沒有資料" : s.values[i] + "%"}（${s.n[i]} 局）` });
+
+  // 把握程度
+  const cf = done.filter(r => r.pre && r.pre.conf && r.postConf);
+  const confCats = ["all", ...sc];
+  const pick = (k) => k === "all" ? cf : cf.filter(r => r.scene === k);
+  const confSeries = [{ name: "玩之前", color: "var(--series-1)", values: confCats.map(k => { const a = pick(k); return a.length ? +f1(avg(a.map(r => +r.pre.conf))) : null; }) },
+                      { name: "玩之後", color: "var(--series-2)", values: confCats.map(k => { const a = pick(k); return a.length ? +f1(avg(a.map(r => +r.postConf))) : null; }) }];
+  confSeries.forEach(s => s.n = confCats.map(k => pick(k).length));
+  legend($("lConf"), confSeries);
+  bars($("cConf"), { cats: confCats, catLabel: k => k === "all" ? "全部" : sceneName(k).split("｜")[0], series: confSeries, max: 5, labels: true, dec: 1, tip: (i, s) => `${confCats[i] === "all" ? "全部" : sceneName(confCats[i])}・${s.name}：${s.values[i] ?? "—"}（${s.n[i]} 局，只算前後都有填的）` });
+
+  // 中途離開
+  const quit = R.filter(r => !isDone(r)), maxT = 15, dc = [], dv = [];
+  for (let t = 0; t <= maxT; t++) { dc.push(t); dv.push(quit.filter(r => (r.turns || 0) === t).length); }
+  bars($("cDrop"), { cats: dc, catLabel: t => String(t), series: [{ name: "局數", color: "var(--series-1)", values: dv }], tip: i => `講到第 ${dc[i]} 次就離開：${dv[i]} 局`, note: `沒完成問答的 ${quit.length} 局（含還在玩的）` });
+
+  // 出戲
+  const wk = Object.keys(WEIRD), wv = wk.map(k => done.filter(r => r.weird === k).length), wn = done.filter(r => r.weird).length;
+  hbars($("cWeird"), wk.map((k, i) => ({ label: WEIRD[k], value: wv[i], note: pct(wv[i], wn), color: "var(--series-1)" })));
+
+  // 看出來的方式
+  const ck = Object.keys(CUES), cueSeries = [["對", "var(--series-3)", true], ["錯", "var(--series-2)", false]].map(([name, color, ok]) => ({ name: "答" + name, color, values: ck.map(c => { let n = 0; for (const r of done) for (const [q, cu] of Object.entries(r.quizCue || {})) if (cu === c && ((r.answers || {})[q] === (r.truth || {})[q]) === ok) n++; return n; }) }));
+  legend($("lCue"), cueSeries);
+  bars($("cCue"), { cats: ck, catLabel: c => CUES[c], series: cueSeries, labels: true, tip: (i, s) => `「${CUES[ck[i]]}」${s.name}：${s.values[i]} 題` });
+
+  // 回饋
+  const fb = done.filter(r => r.feedback).slice(0, 40);
+  $("feedback").innerHTML = fb.length ? fb.map(r => `<div class="fb">${esc(r.feedback)}<div class="muted small">${esc(fmtTime(r.created))}・${esc(sceneName(r.scene))}・${esc(PEOPLE[r.people] || "")}${r.weird ? "・出戲：" + esc(WEIRD[r.weird]) : ""}</div></div>`).join("") : `<p class="muted small">這段期間還沒有回饋。</p>`;
+
+  // 表格
+  const pid = new Map(); let pn = 0;
+  [...R].reverse().forEach(r => { if (!pid.has(r.player)) pid.set(r.player, ++pn); });
+  $("tblCount").textContent = `${R.length} 局`;
+  $("tbody").innerHTML = R.map((r, i) => `<tr tabindex="0" data-i="${i}"><td>${esc(fmtTime(r.created))}${r.test ? ' <span class="tag">測試</span>' : ""}</td><td>#${pid.get(r.player)}</td><td>${esc(STATUS[r.status] || r.status || "")}</td><td>${esc(sceneName(r.scene).split("｜")[0])}</td><td>${esc(PEOPLE[r.people] || "")}</td><td>${r.turns ?? ""}</td><td>${r.durSec ? Math.round(r.durSec / 60) + " 分" : ""}</td><td>${r.total ? r.correct + "/" + r.total : ""}</td><td>${(r.pre && r.pre.conf) || "—"} → ${r.postConf ?? "—"}</td><td>${r.replayed ? "有" : ""}</td><td>${r.shareClicks ? "有" : ""}</td></tr>`).join("");
+  for (const tr of $("tbody").children) tr.onclick = tr.onkeydown = e => { if (e.type === "keydown" && e.key !== "Enter") return; detail(S.view[+tr.dataset.i], pid.get(S.view[+tr.dataset.i].player)); };
+}
+
+/* ---------- 單局細節 ---------- */
+function detail(r, p) {
+  const L = LABELS[r.scene] || { reasons: {}, stances: {} };
+  const qName = { reason: "真正原因", stance: "第三人的立場", side: "第三人站哪邊", trust: "信任" };
+  const ans = r.answers ? Object.keys(r.answers).map(q => {
+    const lab = v => (q === "reason" ? L.reasons[v] : q === "stance" ? L.stances[v] : null) || (v === "unknown" ? "看不出來" : v);
+    const ok = r.answers[q] === (r.truth || {})[q];
+    return `<li>${esc(qName[q] || q)}：答「${esc(lab(r.answers[q]))}」${ok ? "✓ 對" : "✗ 錯，答案是「" + esc(lab((r.truth || {})[q])) + "」"}${r.quizCue && r.quizCue[q] ? "・靠" + esc(CUES[r.quizCue[q]] || r.quizCue[q]) : ""}${r.quizConf && r.quizConf[q] ? "・確定度 " + r.quizConf[q] : ""}</li>`;
+  }).join("") : "";
+  const log = (r.log || []).map(l => l.who === "你" ? `<div class="me">${esc(l.text)}</div>` : `<div><b>${esc(l.who)}</b>${l.act || l.gaze ? ` <span class="act">〔${esc([ACTS[l.act] ?? l.act, l.gaze && (l.gaze === "桌面" ? "看著桌面" : "看向" + l.gaze)].filter(Boolean).join("・"))}〕</span>` : ""}<br>${esc(l.text) || '<span class="act">（沒說話）</span>'}</div>`).join("");
+  const tr = (r.tr || []).map(t => `<tr><td>${t.n}</td><td>${t.thinkMs != null ? Math.round(t.thinkMs / 1000) + " 秒" : ""}</td><td>${t.len ?? ""}</td><td>${t.backs ?? ""}</td><td>${t.silent ? "沉默" : t.q ? "問句" : ""}</td><td>${t.aiMs != null ? (t.aiMs / 1000).toFixed(1) + " 秒" : ""}</td><td>${t.trust ? Object.values(t.trust).join(" / ") : ""}</td></tr>`).join("");
+  $("detail").hidden = false;
+  $("detail").innerHTML = `<div class="top"><h2>玩家 #${p} 的一局・${esc(fmtTime(r.created))}</h2><button id="btnCloseDetail">關閉</button></div>
+    <p class="small">${esc(sceneName(r.scene))}・${esc(PEOPLE[r.people] || "")}・${esc(STATUS[r.status] || r.status)}・發言 ${r.turns ?? 0} 次・${r.durSec ? Math.round(r.durSec / 60) + " 分鐘" : ""}${r.test ? "・測試資料" : ""}<br>
+    這局的隱藏設定：原因「${esc(L.reasons[r.reason] || r.reason || "—")}」${r.people === "multi" ? `、第三人「${esc(L.stances[r.stance] || r.stance || "—")}」` : ""}・${r.revealed ? "第 " + r.revealTurn + " 次說出真話" : "沒有說出真話"}・信任 ${r.trustStart ?? "—"} → ${r.trustEnd ?? "—"}<br>
+    玩家：${esc((r.pre && r.pre.role) || "沒填")}・這台裝置第 ${r.playsOnDevice ?? "?"} 局・${esc(r.device ? (r.device.touch ? "觸控" : "滑鼠") + "・" + r.device.vp : "")}${r.fps ? "・" + r.fps + " fps" : ""}${r.ev && r.ev.errors ? "・AI 錯誤 " + r.ev.errors + " 次" : ""}</p>
+    ${ans ? `<h2>問答</h2><ul class="small">${ans}</ul>` : ""}
+    ${r.feedback ? `<div class="fb">${esc(r.feedback)}</div>` : ""}
+    <h2>對話</h2><div class="chat small">${log || '<span class="muted">沒有對話</span>'}</div>
+    ${tr ? `<h2 style="margin-top:14px">每一次發言</h2><div class="scroll" style="max-height:260px"><table><thead><tr><th>#</th><th>想多久</th><th>字數</th><th>刪改</th><th>類型</th><th>AI 回應</th><th>信任</th></tr></thead><tbody>${tr}</tbody></table></div>` : ""}`;
+  $("btnCloseDetail").onclick = () => { $("detail").hidden = true; };
+  $("detail").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+/* ---------- 圖表 ---------- */
+const tip = $("tip");
+function showTip(e, html) { tip.innerHTML = html; tip.style.display = "block"; const x = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8); tip.style.left = x + "px"; tip.style.top = (e.clientY + 14) + "px"; }
+function hideTip() { tip.style.display = "none"; }
+function legend(el, series) { el.innerHTML = series.map(s => `<span><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join(""); }
+function nice(m) { if (m <= 5) return Math.max(1, Math.ceil(m)); if (m <= 10) return m <= 8 ? 8 : 10; const p = Math.pow(10, Math.floor(Math.log10(m))); for (const k of [1, 2, 2.5, 5, 10]) if (k * p >= m) return k * p; return 10 * p; }
+const NS = "http://www.w3.org/2000/svg";
+function el(tag, attrs, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+function bars(box, o) {
+  box.innerHTML = "";
+  const W = 420, H = 220, ml = 34, mr = 4, mt = 16, mb = 26, iw = W - ml - mr, ih = H - mt - mb;
+  const all = o.series.flatMap(s => s.values.filter(v => v != null));
+  if (!o.cats.length || !all.length) { box.innerHTML = `<p class="muted small">還沒有資料。</p>`; return; }
+  const max = o.max || nice(Math.max(1, ...all));
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": box.previousElementSibling ? box.closest(".panel").querySelector("h2").textContent : "" }, box);
+  const nt = max <= 5 ? max : 4;
+  for (let k = 0; k <= nt; k++) { const y = mt + ih - ih * k / nt; el("line", { x1: ml, x2: W - mr, y1: y, y2: y, stroke: "var(--grid)", "stroke-width": 1 }, svg); const t = el("text", { x: ml - 6, y: y + 4, "text-anchor": "end", fill: "var(--text-muted)", "font-size": 12 }, svg); t.textContent = (Math.round(max * k / nt * 10) / 10) + (o.unit || ""); }
+  const n = o.cats.length, ns = o.series.length, band = iw / n, gap = 2, bw = Math.max(2, Math.min(36, (band * 0.72 - gap * (ns - 1)) / ns));
+  o.cats.forEach((c, i) => {
+    const gx = ml + band * i + (band - (bw * ns + gap * (ns - 1))) / 2;
+    o.series.forEach((s, j) => {
+      const v = s.values[i]; if (v == null) return;
+      const h = Math.max(v > 0 ? 2 : 0, ih * v / max), x = gx + j * (bw + gap), y = mt + ih - h, r = Math.min(4, bw / 2, h);
+      const path = h ? `M${x},${mt + ih}V${y + r}Q${x},${y} ${x + r},${y}H${x + bw - r}Q${x + bw},${y} ${x + bw},${y + r}V${mt + ih}Z` : "";
+      if (path) el("path", { d: path, fill: s.color }, svg);
+      if (o.labels && bw >= 14) { const t = el("text", { x: x + bw / 2, y: y - 4, "text-anchor": "middle", fill: "var(--text-secondary)", "font-size": 12 }, svg); t.textContent = (o.dec ? (+v).toFixed(o.dec) : v) + (o.unit || ""); }
+      const hit = el("rect", { x: gx + j * (bw + gap) - gap, y: mt, width: bw + gap * 2, height: ih, fill: "transparent", tabindex: 0 }, svg);
+      const html = esc(o.tip ? o.tip(i, s) : `${c}：${v}`);
+      hit.addEventListener("mousemove", e => showTip(e, html)); hit.addEventListener("mouseleave", hideTip);
+      hit.addEventListener("focus", e => { const b = hit.getBoundingClientRect(); showTip({ clientX: b.left, clientY: b.top }, html); }); hit.addEventListener("blur", hideTip);
+    });
+    if (!o.every || (n - 1 - i) % o.every === 0) { const t = el("text", { x: ml + band * i + band / 2, y: H - 6, "text-anchor": "middle", fill: "var(--text-secondary)", "font-size": 13 }, svg); t.textContent = o.catLabel ? o.catLabel(c) : c; }
+  });
+  el("line", { x1: ml, x2: W - mr, y1: mt + ih, y2: mt + ih, stroke: "var(--line)", "stroke-width": 1 }, svg);
+  if (o.note) { const p = document.createElement("p"); p.className = "muted small"; p.style.margin = "4px 0 0"; p.textContent = o.note; box.appendChild(p); }
+}
+function hbars(box, items) {
+  const max = Math.max(1, ...items.map(d => d.value));
+  box.innerHTML = items.map(d => `<div style="display:grid;grid-template-columns:96px 1fr 84px;gap:10px;align-items:center;margin:8px 0" title="${esc(d.label)}：${d.value}${d.note ? "（" + d.note + "）" : ""}">
+    <span class="small">${esc(d.label)}</span><span style="height:18px;background:var(--grid);border-radius:4px;overflow:hidden"><span style="display:block;height:100%;width:${d.value / max * 100}%;background:${d.color};border-radius:0 4px 4px 0"></span></span>
+    <span class="small" style="font-variant-numeric:tabular-nums">${d.value}${d.note ? ` <span class="muted">${esc(d.note)}</span>` : ""}</span></div>`).join("");
+}
+
+/* ---------- CSV ---------- */
+$("btnCsv").onclick = () => {
+  const cols = ["created", "id", "player", "status", "test", "scene", "people", "reason", "stance", "turns", "durSec", "revealed", "revealTurn", "trustStart", "trustEnd", "correct", "total", "preRole", "preConf", "preReal", "postConf", "weird", "replayed", "shareClicks", "playsOnDevice", "feedback"];
+  const val = (r, c) => c === "preRole" ? r.pre && r.pre.role : c === "preConf" ? r.pre && r.pre.conf : c === "preReal" ? r.pre && r.pre.real : r[c];
+  const q = v => { const s = v == null ? "" : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const csv = "﻿" + [cols.join(","), ...S.view.map(r => cols.map(c => q(val(r, c))).join(","))].join("\n");
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" })); a.download = "forktone-" + dayKey(new Date()) + ".csv"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+
+boot();
+</script>
+</body>
+</html>
