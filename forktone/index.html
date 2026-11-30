@@ -307,6 +307,8 @@ function errCopy(e){ const c = e && e.code;
   if (c === "no_model") return "找不到設定的 Gemini 模型，請通知網站管理者。";
   if (c === "network") return "連不到 Google，請檢查網路後再試一次。";
   if (c === "refused") return "AI 拒絕了這段內容，請換個說法。";
+  if (c === "timeout") return "Google 太久沒有回應（超過 45 秒），請再試一次。";
+  if (c === "api_error" || c === "bad_json" || c === "empty") return "AI 回應有問題，請再試一次。（" + String(e.message || c).slice(0, 120) + "）";
   return "角色沒有回應，請再試一次。"; }
 function people(run){ return run.cond.people === "multi" ? [CHEN, YI] : [CHEN]; }
 function actText(act, gaze, who){ const a = ACTS[act] || ""; const g = gaze && gaze !== who ? (gaze === "桌面" ? "看著桌面" : "看向" + gaze) : ""; return [a, g].filter(Boolean).join("，"); }
@@ -415,7 +417,7 @@ function newRun(){ useScene(app.cond.scene); const multi = app.cond.people === "
 function turnInfo(run){ $("turnInfo").textContent = `還可以說 ${MAX_TURNS - run.turn} 次`; }
 async function start(){
   $("setupStatus").classList.remove("error"); $("setupStatus").textContent = "";
-  if (!BK.getKey()){ $("setupStatus").classList.add("error"); $("setupStatus").textContent = "先在上面貼上你的 Gemini 金鑰。"; $("gkey").focus(); return; }
+  if ($("gkey").value.trim()){ BK.setKey($("gkey").value.trim()); paintKey(); } if (!BK.getKey()){ $("setupStatus").classList.add("error"); $("setupStatus").textContent = "先在上面貼上你的 Gemini 金鑰。"; $("gkey").focus(); return; }
   if (app.cond.view === "3d"){ $("setupStatus").textContent = "正在準備場景⋯"; const ok = await stageReady(); if (!ok){ $("setupStatus").classList.add("error"); $("setupStatus").textContent = "這台裝置的瀏覽器無法顯示 3D 場景，請換一台電腦或改用最新版 Chrome、Safari。"; return; } }
   const run = app.run = newRun(); show("vTalk"); $("log").innerHTML = ""; $("bubbles").innerHTML = ""; $("talkStatus").textContent = ""; $("inp").value = "";
   $("talkTitle").textContent = run.cond.people === "multi" ? `${SC.place} · 你、${CHEN}、${YI}` : `${SC.place} · 你和${CHEN}`;
@@ -586,11 +588,13 @@ app.sample = BK.sample;
 function paintKey(){ const k = BK.getKey(); $("gkey").value = ""; $("gkey").placeholder = k ? "已設定（結尾 " + k.slice(-4) + "），要更換才需要再貼" : "貼上金鑰（AIza 開頭）"; $("btnKeyClear").hidden = !k; }
 $("btnKeySave").onclick = async () => { const v = $("gkey").value.trim(), st = $("gkeyStatus"); st.classList.remove("error");
   if (!v && !BK.getKey()){ st.classList.add("error"); st.textContent = "先貼上金鑰。"; return; }
-  const old = BK.getKey(); if (v) BK.setKey(v); st.textContent = "測試中⋯"; $("btnKeySave").disabled = true;
-  try { await BK.testKey(); st.textContent = "金鑰可以用。"; paintKey(); }
+  const old = BK.getKey(); if (v) BK.setKey(v); st.textContent = "測試中，通常幾秒內完成⋯"; $("btnKeySave").disabled = true;
+  try { await BK.testKey(); st.textContent = "金鑰可以用，已儲存在這台裝置。可以按下面的「開始」了。"; paintKey(); }
   catch (e){ if (v && e && e.code === "bad_key") BK.setKey(old); st.classList.add("error"); st.textContent = errCopy(e); paintKey(); }
   $("btnKeySave").disabled = false; };
 $("gkey").onkeydown = e => { if (e.key === "Enter") $("btnKeySave").click(); };
+$("gkey").addEventListener("paste", () => setTimeout(() => { if ($("gkey").value.trim()) $("btnKeySave").click(); }, 50));
+BK.ready.then(ok => { if (!ok && BK.err === "not_configured") console.warn("Forktone: config.js 的 SUPABASE_URL / SUPABASE_KEY 還沒填，紀錄不會上傳。"); });
 $("btnKeyClear").onclick = () => { BK.setKey(""); paintKey(); $("gkeyStatus").classList.remove("error"); $("gkeyStatus").textContent = "已清除這台裝置上的金鑰。"; };
 paintKey();
 if (BK.test){ const b = document.createElement("div"); b.className = "testbadge"; b.textContent = "測試模式：資料會標記為測試"; document.body.appendChild(b); }

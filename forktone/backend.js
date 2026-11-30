@@ -24,14 +24,19 @@
       const gc = { responseMimeType: "application/json", temperature: 0.9 };
       if (useThinking) gc.thinkingConfig = { thinkingLevel: C.THINKING_LEVEL };
       let res;
+      const ac = new AbortController(), tm = setTimeout(() => ac.abort("timeout"), 45000);
+      if (signal) signal.addEventListener("abort", () => ac.abort(), { once: true });
       try {
-        res = await fetch(url, { method: "POST", signal, headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+        res = await fetch(url, { method: "POST", signal: ac.signal, headers: { "Content-Type": "application/json", "x-goog-api-key": key },
           body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: gc }) });
       } catch (e) {
+        clearTimeout(tm);
+        if (ac.signal.reason === "timeout") throw mkErr("timeout");
         if (e && e.name === "AbortError") throw e;
         if (attempt < 2) { await sleep(800 * (attempt + 1)); continue; }
         throw mkErr("network");
       }
+      clearTimeout(tm);
       if (res.ok) {
         const j = await res.json();
         const c = j.candidates && j.candidates[0];
@@ -50,6 +55,7 @@
       if (res.status === 404) throw mkErr("no_model", msg);
       if (/location is not supported/i.test(msg)) throw mkErr("region", msg);
       if (res.status >= 500 && attempt < 2) { await sleep(1500 * (attempt + 1)); continue; }
+      console.warn("Gemini error", res.status, raw.slice(0, 400));
       throw mkErr("api_error", res.status + " " + msg.slice(0, 160));
     }
     throw mkErr("api_error");
