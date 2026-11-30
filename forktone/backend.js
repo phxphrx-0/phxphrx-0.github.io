@@ -14,26 +14,40 @@
   BK.getKey = () => { try { return localStorage.getItem(KEY_LS) || ""; } catch { return ""; } };
   BK.setKey = k => { try { k ? localStorage.setItem(KEY_LS, k) : localStorage.removeItem(KEY_LS); } catch {} };
 
-  let useThinking = !!C.THINKING_LEVEL;
-  async function generate(prompt, signal) {
+  /* 模型：依 config.js 的 GEMINI_MODELS 順序，挑第一個這把金鑰能用、而且回得夠快的；挑到的記在這台裝置。 */
+  const MODEL_LS = "tc_gmodel";
+  const PREF = (C.GEMINI_MODELS && C.GEMINI_MODELS.length ? C.GEMINI_MODELS : [C.GEMINI_MODEL || "gemini-flash-latest"]).slice();
+  let available = null;                      // 這把金鑰能用的模型（從 Google 查到的清單）
+  const noThinking = new Set();               // 不接受 thinkingConfig 的模型
+  BK.model = () => { try { return localStorage.getItem(MODEL_LS) || ""; } catch { return ""; } };
+  const setModel = m => { try { m ? localStorage.setItem(MODEL_LS, m) : localStorage.removeItem(MODEL_LS); } catch {} };
+  function candidates() {
+    const cur = BK.model(), list = PREF.filter(m => !available || available.has(m));
+    return cur && list.includes(cur) ? [cur, ...list.filter(m => m !== cur)] : list.length ? list : PREF;
+  }
+  function thinkingFor(model) {
+    if (noThinking.has(model)) return null;
+    if (/^gemini-2\.5/.test(model)) return /pro/.test(model) ? null : { thinkingBudget: 0 };
+    return C.THINKING_LEVEL ? { thinkingLevel: C.THINKING_LEVEL } : null;
+  }
+  async function callModel(model, prompt, signal, timeoutMs) {
     const key = BK.getKey();
     if (!key) throw mkErr("no_key");
-    const model = C.GEMINI_MODEL || "gemini-flash-latest";
     const url = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent";
-    for (let attempt = 0; attempt < 3; attempt++) {
+    for (let attempt = 0; attempt < 2; attempt++) {
       const gc = { responseMimeType: "application/json", temperature: 0.9 };
-      if (useThinking) gc.thinkingConfig = { thinkingLevel: C.THINKING_LEVEL };
-      let res;
-      const ac = new AbortController(), tm = setTimeout(() => ac.abort("timeout"), 45000);
+      const th = thinkingFor(model); if (th) gc.thinkingConfig = th;
+      const ac = new AbortController(), tm = setTimeout(() => ac.abort("timeout"), timeoutMs);
       if (signal) signal.addEventListener("abort", () => ac.abort(), { once: true });
+      let res;
       try {
         res = await fetch(url, { method: "POST", signal: ac.signal, headers: { "Content-Type": "application/json", "x-goog-api-key": key },
           body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: gc }) });
       } catch (e) {
         clearTimeout(tm);
-        if (ac.signal.reason === "timeout") throw mkErr("timeout");
+        if (ac.signal.reason === "timeout") throw mkErr("timeout", model);
         if (e && e.name === "AbortError") throw e;
-        if (attempt < 2) { await sleep(800 * (attempt + 1)); continue; }
+        if (attempt < 1) { await sleep(800); continue; }
         throw mkErr("network");
       }
       clearTimeout(tm);
@@ -48,17 +62,38 @@
       let info = {};
       try { info = (await res.json()).error || {}; } catch {}
       const raw = JSON.stringify(info), msg = String(info.message || "");
-      if (res.status === 400 && useThinking && /thinking/i.test(msg)) { useThinking = false; attempt--; continue; }
-      if (/API_KEY_INVALID|API key not valid|API_KEY_SERVICE_BLOCKED/i.test(raw) || res.status === 401) throw mkErr("bad_key", msg);
-      if (res.status === 403) throw mkErr("bad_key", msg);
-      if (res.status === 429) throw mkErr("rate_limited", msg);
-      if (res.status === 404) throw mkErr("no_model", msg);
+      if (res.status === 400 && th && /thinking/i.test(msg)) { noThinking.add(model); attempt--; continue; }
+      if (/API_KEY_INVALID|API key not valid|API_KEY_SERVICE_BLOCKED/i.test(raw) || res.status === 401 || res.status === 403) throw mkErr("bad_key", msg);
       if (/location is not supported/i.test(msg)) throw mkErr("region", msg);
-      if (res.status >= 500 && attempt < 2) { await sleep(1500 * (attempt + 1)); continue; }
-      console.warn("Gemini error", res.status, raw.slice(0, 400));
-      throw mkErr("api_error", res.status + " " + msg.slice(0, 160));
+      console.warn("Gemini error", model, res.status, raw.slice(0, 400));
+      if (res.status === 429) throw mkErr("rate_limited", model + ": " + msg.slice(0, 160));
+      if (res.status === 404) throw mkErr("no_model", model);
+      if (res.status >= 500) throw mkErr("overloaded", model + " " + res.status);
+      throw mkErr("api_error", model + " " + res.status + " " + msg.slice(0, 160));
     }
-    throw mkErr("api_error");
+    throw mkErr("api_error", model);
+  }
+  /* 依序嘗試模型：太慢、找不到、額度用完、Google 忙線時換下一個 */
+  async function generate(prompt, signal, timeoutMs) {
+    let last;
+    for (const m of candidates()) {
+      try { const t = await callModel(m, prompt, signal, timeoutMs || C.TIMEOUT_MS || 30000); if (BK.model() !== m) setModel(m); return t; }
+      catch (e) {
+        last = e;
+        if (!["timeout", "no_model", "rate_limited", "overloaded"].includes(e.code)) throw e;
+        console.warn("Gemini: " + m + " 失敗（" + e.code + "），換下一個模型");
+      }
+    }
+    throw last || mkErr("api_error");
+  }
+  async function listModels() {
+    try {
+      const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000", { headers: { "x-goog-api-key": BK.getKey() } });
+      if (res.status === 400 || res.status === 401 || res.status === 403) { const j = await res.json().catch(() => ({})); throw mkErr("bad_key", (j.error && j.error.message) || ""); }
+      if (!res.ok) return null;
+      const j = await res.json();
+      return new Set((j.models || []).filter(m => (m.supportedGenerationMethods || []).includes("generateContent")).map(m => String(m.name).replace(/^models\//, "")));
+    } catch (e) { if (e.code === "bad_key") throw e; return null; }
   }
   function parseJSON(text) {
     let t = String(text).trim().replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "");
@@ -74,7 +109,15 @@
       catch { return parseJSON(await generate(prompt + "\n\n（上一次的輸出不是合法 JSON。這次只輸出一個 JSON 物件，不要任何其他文字。）", opts && opts.signal)); }
     },
   };
-  BK.testKey = async () => { const r = await BK.sample.json('只輸出這個 JSON，不要其他文字：{"ok":true}'); return !!(r && r.ok); };
+  BK.testKey = async () => {
+    setModel("");
+    available = await listModels();
+    if (available && !PREF.some(m => available.has(m))) available = null;   // 清單裡一個都對不上時，照設定順序硬試
+    const t0 = Date.now();
+    const text = await generate('只輸出這個 JSON，不要其他文字：{"ok":true}', null, 20000);
+    const r = parseJSON(text);
+    return { ok: !!(r && r.ok), model: BK.model(), sec: Math.round((Date.now() - t0) / 100) / 10 };
+  };
 
   /* ---------- Supabase ---------- */
   BK.ready = (async () => {

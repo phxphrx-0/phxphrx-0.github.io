@@ -4,7 +4,9 @@
 window.TC_CONFIG = {
   SUPABASE_URL: "",          // 例如 "https://abcdefgh.supabase.co"
   SUPABASE_KEY: "",          // 例如 "sb_publishable_..." 或 "eyJhbGciOi..."
-  GEMINI_MODEL: "gemini-flash-latest",  // 一律用 Google 最新的 Flash；要固定版本可改成例如 "gemini-3.5-flash"
+  // 依序嘗試：挑第一個「這把金鑰能用、而且回得夠快」的模型，記在玩家的裝置上
+  GEMINI_MODELS: ["gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-2.5-flash", "gemini-flash-latest"],
   THINKING_LEVEL: "low",     // 讓角色回得快一點；模型不支援時會自動略過
+  TIMEOUT_MS: 30000,         // 單一模型超過這個時間沒回應，就換下一個
   SITE_NAME: "Forktone 同場",
 };
