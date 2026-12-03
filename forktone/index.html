@@ -196,9 +196,9 @@ table{border-collapse:collapse;width:100%;font-size:.88rem} th,td{border-bottom:
       <div class="row"><button id="btnCopy" type="button">複製紀錄</button><button class="primary" id="btnAgain" type="button">再練一次</button><button id="btnShare" type="button">分享給朋友</button><button id="btnOther" type="button">換一種人數再練</button></div></div>
   </section>
 </div>
-<script src="config.js"></script>
+<script src="config.js?v=202612030056"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="backend.js"></script>
+<script src="backend.js?v=202612030056"></script>
 <script>
 /* Forktone 同場 · 對話演練
    實驗設計：呈現（3D／純文字）× 人數（三方／一對一）。兩種呈現拿到的資訊相同：
@@ -338,7 +338,7 @@ ${cont ? `【接續】玩家第 ${run.turn} 次發言之後，角色之間的對
 1. 這一輪共 1 到 ${multi ? 6 : 3} 句台詞，每句不超過 40 字，依說話順序排列。${multi ? `角色可以對彼此說話，不一定都對玩家；不必每個人都開口，同一個人也可以說不只一次（例如 A 說完，B 請 A 多說一點，A 就要接著回答）。` : ""}
 1-1. 誰被點名、被問話，就要在這一輪接著回應（可以閃躲、敷衍或沉默，但要演出來），不能讓問題懸著沒下文。這一輪要停在「輪到玩家說話」的自然停點。${multi ? `next 填這一輪結束後下一個該開口的人：通常是「你」（玩家）；只有角色之間的對話明顯還沒講完、而且超過 6 句才會講完時，才填那個角色的名字。` : `next 一律填「你」。`}
 2. 沒說出口的事不能直接講出來，要從反應、迴避、看誰來透露。只有玩家的做法符合該角色「才會鬆口」的條件，而且信任夠高（60 以上）時，${CHEN}才會說出真正原因；說出後 revealed 設為 true。
-3. 每句台詞要選一個動作 act（只能從這些選：${Object.keys(ACTS).join("、")}）和一個視線對象 gaze（只能是：${(multi ? ["你", CHEN, YI, "桌面"] : ["你", "桌面"]).join("、")}）。${multi ? "「看誰」是重要線索：請依每個人沒說出口的立場決定他看誰，不要每次都看玩家。" : ""}
+3. 每句台詞要選一個動作 act（只能從這些選：${Object.keys(ACTS).join("、")}）和一個視線對象 gaze（只能是：${(multi ? ["你", CHEN, YI, "桌面"] : ["你", "桌面"]).join("、")}）。cross（抱胸）代表「開始抱胸並維持一陣子」，只在態度轉為防備時用；mood 已經是 cross 就不要再選 cross，要放開就把 mood 改回其他值。同一個人連續兩句不要選同一個動作，大多數台詞用 none 就好。${multi ? "「看誰」是重要線索：請依每個人沒說出口的立場決定他看誰，不要每次都看玩家。" : ""}
 4. ${multi ? "沒開口的人也要有反應，放在 silent 裡（同樣選 act 和 gaze）。" : "silent 給空陣列。"}
 5. 依玩家這次的說法更新每個人的信任（一次最多變動 15）和姿態 mood（normal 一般、cross 抱胸防備、away 別過頭不想談、lean 前傾投入）${multi ? `，以及${YI}此刻靠向誰（side：你、${CHEN}、中立）` : ""}。
 6. 玩家說話有攻擊性、威脅或羞辱時，信任要明顯下降。${CHEN}的信任低於 15 時，${SC.A.he}會說一句話後起身離開：leave 設為 "${CHEN}"。
@@ -346,7 +346,7 @@ ${cont ? `【接續】玩家第 ${run.turn} 次發言之後，角色之間的對
 8. 如果玩家的話顯示他本人正處在危機或想傷害自己，distress 設為 true。
 
 只輸出 JSON，格式：
-{"lines":[{"who":"${CHEN}","text":"…","act":"cross","gaze":"桌面"}],"silent":[${multi ? `{"who":"${YI}","act":"none","gaze":"${CHEN}"}` : ""}],"state":{"${CHEN}":{"trust":40,"mood":"normal"}${multi ? `,"${YI}":{"trust":55,"mood":"normal","side":"中立"}` : ""}},"revealed":false,"leave":null,"distress":false,"next":"你"}`;
+{"lines":[{"who":"${CHEN}","text":"…","act":"none","gaze":"桌面"}],"silent":[${multi ? `{"who":"${YI}","act":"none","gaze":"${CHEN}"}` : ""}],"state":{"${CHEN}":{"trust":40,"mood":"normal"}${multi ? `,"${YI}":{"trust":55,"mood":"normal","side":"中立"}` : ""}},"revealed":false,"leave":null,"distress":false,"next":"你"}`;
 }
 function feedbackPrompt(run){
   const multi = run.cond.people === "multi";
@@ -809,6 +809,7 @@ try { const L = new GLTFLoader(); const load = async b => (await L.parseAsync(Ui
 const V3 = THREE.Vector3, DOWN = new V3(0, -1, 0);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
+const XC = { top: [.06, .935, .21], bot: [.05, .875, .14], eTop: [.22, .89, .16], eBot: [.22, .84, .12], curl: .65, curlBot: .9, twist: .6, twistBot: .5 };   // 抱胸姿勢（射線量過身體後定的）：手肘在身體兩側、前臂直直橫過胸前，上面那隻手扣住對側上臂、下面那隻手藏在對側手肘後；手不陷進身體（x 以「上面那隻手」的方向為正）
 const ease = t => t < 0 ? 0 : t > 1 ? 1 : t * t * (3 - 2 * t);
 const angDiff = (a, b) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
 function hash(n){ let x = Math.imul((n | 0) ^ 0x9E3779B9, 2654435761) >>> 0; x ^= x >>> 15; x = Math.imul(x, 2246822519) >>> 0; x ^= x >>> 13; return (x >>> 0) / 4294967296; }
@@ -1191,9 +1192,9 @@ function makeHand(wr, side){
 function rbox(geo, r){ const p = geo.attributes.position; geo.computeBoundingBox(); const b = geo.boundingBox, h = b.max.clone().sub(b.min).multiplyScalar(.5);
   for (let i = 0; i < p.count; i++){ const v = new V3(p.getX(i), p.getY(i), p.getZ(i)); const q = new V3(Math.max(-h.x + r, Math.min(h.x - r, v.x)), Math.max(-h.y + r, Math.min(h.y - r, v.y)), Math.max(-h.z + r, Math.min(h.z - r, v.z)));
     const d = v.clone().sub(q); if (d.lengthSq() > 1e-9) v.copy(q.add(d.setLength(r))); p.setXYZ(i, v.x, v.y, v.z); } geo.computeVertexNormals(); }
-function curlHand(H, c, roll = 1){ H.curl += (c - H.curl) * .2; H.roll += (roll - H.roll) * .15; const k = H.curl;
+function curlHand(H, c, roll = 1, ix = 0){ H.curl += (c - H.curl) * .2; H.roll += (roll - H.roll) * .15; H.ix = (H.ix || 0) + (ix - (H.ix || 0)) * .2; const k = H.curl;   // ix：食指伸直的程度（指人時用）
   H.g.rotation.y = -H.side * Math.PI / 2 * H.roll;
-  H.fingers.forEach((j, i) => { const ci = Math.min(1.25, k * (1 + i * .1)) + .08; j[0].rotation.z = -H.side * ci * .7; j[1].rotation.z = -H.side * ci * 1.0; j[2].rotation.z = -H.side * ci * .75; });
+  H.fingers.forEach((j, i) => { const ci = (Math.min(1.25, k * (1 + i * .1)) + .08) * (i === 0 ? 1 - H.ix * .9 : 1); j[0].rotation.z = -H.side * ci * .7; j[1].rotation.z = -H.side * ci * 1.0; j[2].rotation.z = -H.side * ci * .75; });
   H.thumb[0].rotation.z = H.side * k * .25; H.thumb[1].rotation.z = H.side * k * .45; }
 const CUPLOC = side => new V3(-side * .05, -.05, .006);
 function makeShoe(an){ const g = new THREE.Group(); an.add(g); const m = mat("#2a2a2a", .55);
@@ -1225,7 +1226,7 @@ function buildRig(P, o, fem){
   for (const sd of [-1, 1]){ const c = sOf(sd);
     for (const f of ["index", "middle", "ring", "pinky", "thumb"]) for (let j = 1; j <= 3; j++){ const b = B[`${f}_0${j}_${c}`], ch = B[`${f}_0${j + 1}_${c}`] || B[`${f}_04_leaf_${c}`]; if (!b || !ch) continue;
       const dir = ch.getWorldPosition(new V3()).sub(b.getWorldPosition(new V3())).normalize(), ax = dir.clone().cross(down).normalize().applyQuaternion(b.getWorldQuaternion(new THREE.Quaternion()).invert());
-      fing.push({ b, ax, rest: b.quaternion.clone(), k: f === "thumb" ? [.25, .45, .35][j - 1] : [.8, 1.1, .75][j - 1], side: sd < 0 ? "L" : "R", tf: f === "thumb" ? [-.75, -.25, 0][j - 1] : 0 }); } }
+      fing.push({ b, ax, rest: b.quaternion.clone(), idx: f === "index", k: f === "thumb" ? [.25, .45, .35][j - 1] : [.8, 1.1, .75][j - 1], side: sd < 0 ? "L" : "R", tf: f === "thumb" ? [-.75, -.25, 0][j - 1] : 0 }); } }
   // 手掌座標（T 字姿勢時掌心朝下）：掌心法線、手指方向，抓東西時用模型真正的手來定位
   const hf = {};
   for (const sd of [-1, 1]){ const c = sOf(sd), hb = B["hand_" + c], q0 = hb.getWorldQuaternion(new THREE.Quaternion()).invert();
@@ -1274,8 +1275,11 @@ function syncRig(P){
     m.updateMatrixWorld(true);
     if (e.palm && P.handM[e.palm].flex > .01){ const F = R.hf[e.palm], wq = m.getWorldQuaternion(new THREE.Quaternion()), f = F.fL.clone().applyQuaternion(wq);   // 手腕往上翻，手掌接近水平（抓桌上東西時不會插進桌面）
       const f2 = new V3(f.x, f.y * (1 - .85 * Math.min(1, P.handM[e.palm].flex)) - .06 * Math.max(0, P.handM[e.palm].flex - 1), f.z).normalize(); wq.premultiply(new THREE.Quaternion().setFromUnitVectors(f, f2));
-      m.quaternion.copy(m.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(wq)); m.updateMatrixWorld(true); } }
-  for (const f of R.fing){ const H = P.handM[f.side], c = H.curl * f.k * (window.__fs ?? 1) + f.tf * (H.tflat || 0); f.b.quaternion.copy(f.rest).multiply(_rq.setFromAxisAngle(f.ax, c)); }
+      m.quaternion.copy(m.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(wq)); m.updateMatrixWorld(true); }
+    if (e.palm && (P.handM[e.palm].straight || 0) > .01){ const F = R.hf[e.palm], wq = m.getWorldQuaternion(new THREE.Quaternion()), f = F.fL.clone().applyQuaternion(wq);   // 手腕打直：手指沿著前臂方向（指人、攤手時手不會軟軟垂著）
+      const fa = m.getWorldPosition(new V3()).sub(F.la.getWorldPosition(new V3())).normalize(), f2 = f.clone().lerp(fa, Math.min(1, P.handM[e.palm].straight)).normalize();
+      wq.premultiply(new THREE.Quaternion().setFromUnitVectors(f, f2)); m.quaternion.copy(m.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(wq)); m.updateMatrixWorld(true); } }
+  for (const f of R.fing){ const H = P.handM[f.side], c = H.curl * f.k * (window.__fs ?? 1) * (f.idx ? 1 - (H.ix || 0) * .9 : 1) + f.tf * (H.tflat || 0); f.b.quaternion.copy(f.rest).multiply(_rq.setFromAxisAngle(f.ax, c)); }
 }
 function rigHand(P, side){ const F = P.rig.hf[side], q = F.hb.getWorldQuaternion(new THREE.Quaternion());
   const c = F.hb.getWorldPosition(new V3()).add(F.mid.getWorldPosition(new V3())).add(F.idx.getWorldPosition(new V3())).add(F.pnk.getWorldPosition(new V3())).multiplyScalar(.25);
@@ -1424,7 +1428,7 @@ class Person {
     if (this.thinking){ tilt = .18; }
     if (this.speaking && this.turnT0 !== undefined && t - this.turnT0 < .6){ const q = (t - this.turnT0) / .6; raise += Math.sin(q * Math.PI) * .018; lean += Math.sin(q * Math.PI) * .05; }
     if (g){ const k = g.k;
-      if (k === "lean") lean += .25 * env; if (k === "head") { lean += .12 * env; nod += .35 * env; }
+      if (k === "lean") lean += .25 * env; if (k === "head") { lean += .06 * env; nod += .16 * env; tilt += .08 * env; }   // 扶額頭：頭只微低，手跟著額頭走
       if (k === "sigh"){ raise = Math.sin(p * Math.PI) * .03; nod += .2 * ease(p * 2) * (1 - ease((p - .6) * 3)); }
       if (k === "nod") nod += Math.max(0, Math.sin(p * Math.PI * 4)) * .22;
       if (k === "shake") shake += Math.sin(p * Math.PI * 6) * .35 * (1 - p);
@@ -1436,7 +1440,7 @@ class Person {
       if (k === "cheer") nod -= .15 * env; }
     if (walking) lean += .05; if (this.state === "seated" && !this.speaking) lean += .05 + Math.sin(t * .17 + this.seed) * .03;
     // v0.24 情緒姿勢：反對時坐直往後、下巴抬高；鬆口時肩膀放鬆、微低頭；驚訝時往後一縮
-    const PO = { cross: { lean: -.06, chin: -.07, drop: 0, br: 2.3 }, soft: { lean: .05, chin: .09, drop: .012, br: 1.3 }, startle: { lean: -.09, chin: -.04, drop: -.008, br: 2.6 }, away: { lean: .02, chin: .06, drop: .016, br: 1.5 }, lean: { lean: 0, chin: 0, drop: 0, br: 1.7 } }[this.pose] || { lean: 0, chin: 0, drop: 0, br: 1.7 };
+    const PO = { cross: { lean: -.06, chin: -.07, drop: 0, br: 2.3 }, soft: { lean: .05, chin: .09, drop: .012, br: 1.3 }, startle: { lean: -.09, chin: -.04, drop: -.008, br: 2.6 }, away: { lean: .02, chin: .06, drop: .016, br: 1.5 }, lean: { lean: 0, chin: 0, drop: 0, br: 1.7 } }[this.crossOn && this.pose === "normal" ? "cross" : this.pose] || { lean: 0, chin: 0, drop: 0, br: 1.7 };
     this.poseC = this.poseC || { lean: 0, chin: 0, drop: 0, br: 1.7 }; for (const k in PO) this.poseC[k] += (PO[k] - this.poseC[k]) * Math.min(1, dt * 1.5);
     if (this.state === "seated") lean += this.poseC.lean;
     // v0.24 說話節奏：觸發排好的小動作，衝量隨時間衰減
@@ -1472,24 +1476,28 @@ class Person {
     if (g && g.k === "sip" && this.gripFix) H.R.add(this.gripFix); else if (this.gripFix) this.gripFix.multiplyScalar(.9);
     for (const side of ["L", "R"]){
       const tgt = H[side], cur = this.hand[side], v = this.handV[side];
-      const k = g && g.k === "slam" ? 26 : 9; const n = Math.ceil(dt / .008), h = dt / n;
+      const k = g && g.k === "slam" ? 26 : this.crossMoving ? 13 : 9; const n = Math.ceil(dt / .008), h = dt / n;
       for (let i = 0; i < n; i++){ const acc = tgt.clone().sub(cur).multiplyScalar(k * k).addScaledVector(v, -2 * k); v.addScaledVector(acc, h); cur.addScaledVector(v, h); }
     }
     // 肩膀跟著手抬起來；比劃時掌心朝上
     const shY = lerp(.91, 1.35, st), shrug = g && g.k === "shrug" ? .035 * env : 0;
     const drop = this.poseC?.drop || 0; this.armL.sh.position.y = .23 + clamp((this.hand.L.y - shY) * .3, 0, .04) + shrug - drop; this.armR.sh.position.y = .23 + clamp((this.hand.R.y - shY) * .3, 0, .04) + shrug - drop;
-    const palm = (this.speaking && this.pose !== "cross") || (g && g.k === "shrug") ? 1 : 0; this.palm = (this.palm || 0) + (palm - (this.palm || 0)) * Math.min(1, dt * 4);
+    const palm = (this.speaking && !this.crossing) || (g && g.k === "shrug") ? 1 : 0; this.palm = (this.palm || 0) + (palm - (this.palm || 0)) * Math.min(1, dt * 4);
     this.armR.wr.rotation.y = -this.palm * 1.1; this.armL.wr.rotation.y = (this.beatBoth || (g && g.k === "shrug") ? this.palm : 0) * 1.1;
+    if (this.crossP){ const X = XC, tw = sd => this.crossTop === sd ? X.twist : (X.twistBot ?? X.twist); this.armR.wr.rotation.y += ease(this.crossP.R) * tw("R"); this.armL.wr.rotation.y -= ease(this.crossP.L) * tw("L"); }   // 抱胸時掌心轉向手臂
     { const hold = this.held || (g && (g.k === "sip" || g.k === "pour")) ? 1 : 0; const open = this.palm, phone = g && g.k === "phone";
-      const pinch = g && g.k === "chop" && this.rig; const rcR = this.onT?.R ? .1 : .42, rcL = this.onT?.L ? .1 : .42;   // 手平放桌上時手指只微彎
+      const pinch = g && g.k === "chop" && this.rig, point = g && g.k === "point" ? env : 0; const rcR = this.onT?.R ? .1 : .42, rcL = this.onT?.L ? .1 : .42;   // 手平放桌上時手指只微彎
       if (this.palmGoal){ curlHand(this.handM.R, .62, 1); curlHand(this.handM.L, .62, 1); }
-      else { curlHand(this.handM.R, pinch ? .55 : hold ? .95 : phone ? .7 : lerp(rcR, .12, open), pinch ? .35 : 1 - Math.max(hold, open)); curlHand(this.handM.L, lerp(rcL, .12, this.beatBoth ? open : 0), 1 - (this.beatBoth ? open : 0)); } }
+      else { const X = XC, cu = sd => this.crossTop === sd ? X.curl : (X.curlBot ?? X.curl), xw = this.crossP ? { L: ease(this.crossP.L), R: ease(this.crossP.R) } : { L: 0, R: 0 };   // 抱胸時手指扣住對側手臂
+        curlHand(this.handM.R, lerp(pinch ? .55 : hold ? .95 : phone ? .7 : point ? lerp(lerp(rcR, .12, open), .9, point) : lerp(rcR, .12, open), cu("R"), xw.R), pinch ? .35 : 1 - Math.max(hold, open), point); curlHand(this.handM.L, lerp(lerp(rcL, .12, this.beatBoth ? open : 0), cu("L"), xw.L), 1 - (this.beatBoth ? open : 0)); } }
     this.root.updateMatrixWorld(true);
     this.corrR = this.corrR || new V3(); const GW = this.rig ? this.grasp : null;
     if (!GW) this.corrR.multiplyScalar(Math.max(0, 1 - dt * 6));
-    const fR = GW ? 1 : this.onT?.R ? 1.15 : 0, fL = this.onT?.L ? 1.15 : 0;   // 手放桌上時手掌放平
+    const fR = GW ? 1 : this.onT?.R ? 1.15 : 0, fL = this.onT?.L ? 1.15 : 0;
+    { const sR = g && (g.k === "point" || g.k === "shrug") ? .9 * env : 0, sL = g && g.k === "shrug" ? .9 * env : 0;   // 指人、攤手時手腕打直
+      this.handM.R.straight = (this.handM.R.straight || 0) + (sR - (this.handM.R.straight || 0)) * Math.min(1, dt * 8); this.handM.L.straight = (this.handM.L.straight || 0) + (sL - (this.handM.L.straight || 0)) * Math.min(1, dt * 8); }   // 手放桌上時手掌放平
     this.handM.R.flex = (this.handM.R.flex || 0) + (fR - (this.handM.R.flex || 0)) * Math.min(1, dt * 6); this.handM.L.flex = (this.handM.L.flex || 0) + (fL - (this.handM.L.flex || 0)) * Math.min(1, dt * 6);
-    for (const [H, w] of [[this.handM.L, fL && !GW ? 1 : 0], [this.handM.R, fR && !GW ? 1 : 0]]) H.tflat = (H.tflat || 0) + (w - (H.tflat || 0)) * Math.min(1, dt * 6);   // 手平放時大拇指收進手掌平面
+    for (const [H, w] of [[this.handM.L, this.onT?.L && !GW ? 1 : 0], [this.handM.R, this.onT?.R && !GW ? 1 : 0]]) H.tflat = (H.tflat || 0) + (w - (H.tflat || 0)) * Math.min(1, dt * 6);   // 手平放時大拇指收進手掌平面
     // v0.28 模型的肩膀和原骨架的肩膀不在同一點（差幾公分），手會比目標低、比目標近 → 每幀量差距補回去，讓模型的手真的到目標
     if (this.rig){ syncRig(this); for (const [A, sd] of [[this.armL, "L"], [this.armR, "R"]]) A.off = this.rig.hf[sd].ua.getWorldPosition(new V3()).sub(A.ua.getWorldPosition(new V3())); }
     this.corrP = this.corrP || { L: new V3(), R: new V3() };
@@ -1572,14 +1580,38 @@ class Person {
       else { L = new V3(-.15, .79, .36); R = new V3(.12, .79, .38); } }
     if (this.idle === "phone" || (this.fidget && this.fidget.phone)){ L = new V3(-.05, .9, .3); R = new V3(.05, .92, .3); this.look = this.local(new V3(0, .8, .5)); }
     if (this.state === "seated" || this.state === "standing"){
-      if (this.pose === "cross" && !(g && ["sip", "point", "slam", "head"].includes(g.k))){ L = new V3(.1, lerp(.93, 1.25, st), .2); R = new V3(-.1, lerp(.91, 1.23, st), .21); }
-      if (this.speaking && this.pose !== "cross" && (!g || g.k === "nod" || g.k === "shake" || g.k === "look")){
+      if (this.speaking && !this.crossOn && (!g || g.k === "nod" || g.k === "shake" || g.k === "look")){
         if (t > this.beatAt){ this.beatAt = t + .45 + Math.random() * .7; const big = Math.random() < .35;
           this.beat.set(.18 + Math.random() * .1, lerp(.86, 1.2, st) + Math.random() * .1, .38 + Math.random() * .12); this.beatBoth = big; }
         R = this.beat.clone(); if (this.beatBoth) L = new V3(-this.beat.x, this.beat.y - .02, this.beat.z);
       }
       if (this.thinking){ R = new V3(.03, lerp(1.04, 1.48, st), .12); }
     }
+    // v0.30 雙手抱胸：是「狀態」不是一閃而過的手勢。一手在上、一手塞在對側上臂下；進出分段、左右錯開，手臂繞過彼此不穿模
+    { const dtc = Math.min(.1, Math.max(0, t - (this.cT ?? t))); this.cT = t;
+      const can = (this.state === "seated" || this.state === "standing") && !walking && !this.lying && !this.idle && !(this.s.msg && this === this.s.me) && !(this.fidget && this.fidget.phone);
+      const want = can && (this.pose === "cross" || t < (this.crossUntil || 0));
+      if (want && !this.crossOn){ this.crossOn = true; this.crossMin = t + 4; }          // 抱上之後至少維持 4 秒，不會一直開開關關
+      else if (!want && this.crossOn && (t > this.crossMin || !can)) this.crossOn = false;
+      const top = this.crossTop || (this.crossTop = this.seed % 2 > 1 ? "R" : "L"), bot = top === "R" ? "L" : "R";   // 每個人固定哪隻手在上
+      const cp = this.crossP || (this.crossP = { L: 0, R: 0 });
+      const ONE = { point: 1, head: 1, sip: 1, chop: 1, laugh: 1, wave: 1, pour: 1 }, BOTH = { shrug: 1, slam: 1, clap: 1, cheer: 1, phone: 1 };
+      const busy = sd => !!(g && (BOTH[g.k] || (ONE[g.k] && sd === "R")));   // 指一下、扶額頭只放開右手；拍桌、攤手兩手都放開
+      const rate = dtc / .7;
+      for (const sd of [bot, top]){ const goal = this.crossOn && !busy(sd) ? 1 : 0, other = sd === top ? cp[bot] : cp[top];
+        if (goal > cp[sd]){ if (sd === bot || other > .3 || busy(bot)) cp[sd] = Math.min(1, cp[sd] + rate); }          // 抱上：下面那隻先，上面那隻晚一點
+        else if (goal < cp[sd]){ if (sd === top || other < .6 || busy(sd)) cp[sd] = Math.max(0, cp[sd] - rate * 1.1); } }   // 放開：上面那隻先離開
+      const sx = top === "R" ? 1 : -1, sy = .32 * st;
+      const F = { [top]: new V3(-sx * XC.top[0], XC.top[1] + sy + Math.sin(t * .9 + this.seed) * .003, XC.top[2]), [bot]: new V3(sx * XC.bot[0], XC.bot[1] + sy, XC.bot[2]) };   // 上面的手搭在對側上臂外側，下面的手塞在對側上臂和胸口之間
+      const E = { [top]: new V3(sx * XC.eTop[0], XC.eTop[1] + sy, XC.eTop[2]), [bot]: new V3(-sx * XC.eBot[0], XC.eBot[1] + sy, XC.eBot[2]) };                                          // 手肘在身體兩側偏前，上面那隻稍高、稍前
+      this.ehint = this.ehint || { L: { v: new V3(), w: 0 }, R: { v: new V3(), w: 0 } };
+      const out = { L, R };
+      for (const sd of ["L", "R"]){ const u = ease(cp[sd]); this.ehint[sd].w = u; if (u <= 0) continue;
+        this.ehint[sd].v.copy(this.local(E[sd]));
+        const B0 = out[sd], f = F[sd], W = new V3(lerp(B0.x, f.x, .35), Math.max(B0.y, f.y) + .04, Math.max(B0.z, f.z) + (sd === top ? .12 : .06));   // 經過胸前的弧線，上面那隻繞得更前面
+        out[sd] = B0.clone().multiplyScalar((1 - u) * (1 - u)).addScaledVector(W, 2 * u * (1 - u)).addScaledVector(f, u * u); }
+      L = out.L; R = out.R;
+      this.crossing = cp.L > .02 || cp.R > .02; this.crossMoving = (cp.L > 0 && cp.L < 1) || (cp.R > 0 && cp.R < 1); }
     if (g){ const k = g.k, e = ease(Math.min(1, p * 3)) * (1 - ease((p - .8) * 5));
       const mouth = new V3(.02, lerp(1.07, 1.5, st), .14);
       if (k === "sip" && this.cup && this.rig){   // 喝水：伸手→握住杯身→送到嘴邊、杯子傾向臉→放回原位
@@ -1610,11 +1642,13 @@ class Person {
           if (p > .96 && this.held){ this.held.obj.position.copy(this.held.home); this.held.obj.quaternion.copy(this.held.hq); this.held = null; } }
         if (this.held || p < .16) this.grasp = { pt, mode: "pinch", w }; }
       else if (k === "chop" && this.chop){ const c = this.root.worldToLocal(this.chop.getWorldPosition(new V3())); R = R.clone().lerp(c.add(new V3(0, .03, 0)), e); }
-      if (k === "head") R = R.clone().lerp(new V3(.02, lerp(1.17, 1.6, st), .12), e);
-      if (k === "point") R = R.clone().lerp(new V3(.12, lerp(1.0, 1.35, st), .62), e);
-      if (k === "shrug"){ R = R.clone().lerp(new V3(.32, lerp(.9, 1.15, st), .3), e); L = L.clone().lerp(new V3(-.32, lerp(.9, 1.15, st), .3), e); }
+      if (k === "head"){ this.head.updateMatrixWorld(true); const fh = this.root.worldToLocal(this.head.localToWorld(new V3(.01, .1, .1))); R = R.clone().lerp(fh, e); }
+      if (k === "point"){ let aim = new V3(.12, lerp(1.0, 1.35, st), .5);   // 指向正在看的人；不往身體另一側硬伸
+        if (this.look){ const sh = this.root.worldToLocal(this.armR.ua.getWorldPosition(new V3())), d = this.root.worldToLocal(this.look.clone()).sub(sh); d.y = clamp(d.y, -.3, .1); d.normalize();
+          aim = sh.addScaledVector(d, .46); aim.x = Math.max(-.06, aim.x); aim.z = Math.max(.3, aim.z); aim.y = clamp(aim.y, lerp(.96, 1.3, st), lerp(1.12, 1.46, st)); }
+        R = R.clone().lerp(aim, e); }
+      if (k === "shrug"){ R = R.clone().lerp(new V3(.25, lerp(.94, 1.19, st), .33), e); L = L.clone().lerp(new V3(-.25, lerp(.94, 1.19, st), .33), e); }   // 攤手：手肘貼身、前臂往外、掌心朝上
       if (k === "slam"){ R = p < .45 ? new V3(.16, lerp(1.08, 1.4, st), .36) : new V3(.16, .765, .38); if (!g.hit && p >= .5){ g.hit = true; this.s.thump(); } }
-      if (k === "cross"){ L = new V3(.1, lerp(.93, 1.25, st), .2); R = new V3(-.1, lerp(.91, 1.23, st), .21); }
       if (k === "adjust"){ R = R.clone().add(new V3(0, .05 * e, -.05 * e)); L = L.clone().add(new V3(0, .03 * e, .02 * e)); }
       if (k === "clap"){ const c = Math.abs(Math.sin(p * Math.PI * 9)) * e; const y = lerp(.98, 1.3, st); L = L.clone().lerp(new V3(-.03 - c * .09, y, .3), e); R = R.clone().lerp(new V3(.03 + c * .09, y + .01, .3), e); }
       if (k === "cheer"){ R = R.clone().lerp(new V3(.26, lerp(1.45, 1.92, st), .12), e); L = L.clone().lerp(new V3(-.26, lerp(1.45, 1.92, st), .12), e); }
@@ -1633,13 +1667,16 @@ class Person {
     if (d > mx){ D.multiplyScalar(mx / d); d = mx; } if (d < .08){ D.setLength(.08); d = .08; }
     const dir = D.clone().normalize();
     const pole = new V3(side * .45, -1, -.55).applyQuaternion(this.root.quaternion).normalize();
+    const eh = this.ehint && this.ehint[side < 0 ? "L" : "R"];   // 抱胸時手肘往身體兩側偏前
+    if (eh && eh.w > 0){ const hv = eh.v.clone(); if (A.off) hv.sub(A.off); pole.lerp(hv.sub(S).normalize(), eh.w).normalize(); }
     const perp = pole.sub(dir.clone().multiplyScalar(pole.dot(dir))).normalize();
     const A0 = Math.acos(clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1));
     const E = S.clone().addScaledVector(dir, Math.cos(A0) * a).addScaledVector(perp, Math.sin(A0) * a);
     setBone(A.ua, E.clone().sub(S)); A.ua.updateMatrixWorld(true);
     setBone(A.el, S.clone().add(D).sub(E)); A.el.updateMatrixWorld(true);
   }
-  gesture(k, dur = 1.6, end, opt){ this.gest = { k, t0: this.s.time, dur, end, ...(opt || {}) }; if (k === "sip" && !this.cup) this.gest = { k: "adjust", t0: this.s.time, dur: 1.2 }; else if (k === "sip" && this.s.after) this.s.after(dur * .88, () => this.s.sound("cup")); }
+  gesture(k, dur = 1.6, end, opt){ if (k === "cross"){ this.crossUntil = this.s.time + 9; end && end(); return; }   // 抱胸是狀態：維持一陣子，不是 1.6 秒的手勢
+    this.gest = { k, t0: this.s.time, dur, end, ...(opt || {}) }; if (k === "sip" && !this.cup) this.gest = { k: "adjust", t0: this.s.time, dur: 1.2 }; else if (k === "sip" && this.s.after) this.s.after(dur * .88, () => this.s.sound("cup")); }
 }
 const _q = new THREE.Quaternion();
 function setBone(bone, worldDir){ bone.parent.getWorldQuaternion(_q); bone.quaternion.setFromUnitVectors(DOWN, worldDir.normalize().applyQuaternion(_q.invert())); }
