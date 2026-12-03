@@ -21,7 +21,7 @@ h1{font-size:22px;margin:0 0 2px}h2{font-size:16px;margin:0 0 10px}
 button,select,input{font:inherit;color:var(--text-primary);background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:7px 12px}
 button{cursor:pointer}button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
 button:disabled{opacity:.5;cursor:default}
-input[type=email],input[type=password]{width:100%;max-width:320px;display:block;margin:6px 0 10px}
+input[type=text],input[type=password]{width:100%;max-width:320px;display:block;margin:6px 0 10px}
 .err{color:#ff8a8a}
 .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
@@ -58,9 +58,9 @@ tbody tr{cursor:pointer}tbody tr:hover,tbody tr:focus{background:var(--surface-2
 
   <section class="panel" id="loginPanel" hidden>
     <h2>管理者登入</h2>
-    <p class="muted small">只有列在管理者名單裡的帳號看得到資料。帳號在 Supabase 的 Authentication → Users 建立。</p>
+    <p class="muted small">只有列在管理者名單裡的帳號看得到資料。</p>
     <form id="loginForm">
-      <label class="small">Email<input type="email" id="email" autocomplete="username" required></label>
+      <label class="small">帳號<input type="text" id="email" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
       <label class="small">密碼<input type="password" id="password" autocomplete="current-password" required></label>
       <button class="primary" type="submit" id="btnLogin">登入</button>
     </form>
@@ -103,7 +103,7 @@ tbody tr{cursor:pointer}tbody tr:hover,tbody tr:focus{background:var(--surface-2
 </main>
 <div class="tip" id="tip" role="status"></div>
 
-<script src="../config.js?v=202611302258"></script>
+<script src="../config.js?v=202612032049"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 "use strict";
@@ -134,7 +134,7 @@ async function boot() {
   if (!sb) return;
   const { data: { session } } = await sb.auth.getSession();
   if (!session || session.user.is_anonymous) { showLogin(); return; }
-  $("who").textContent = "已登入：" + (session.user.email || session.user.id);
+  $("who").textContent = "已登入：" + String(session.user.email || session.user.id).replace(/@admin\.forktone\.app$/, "");
   $("btnLogout").hidden = false;
   const { data: admin, error } = await sb.rpc("is_admin");
   if (error || admin !== true) { $("fatal").textContent = "這個帳號不在管理者名單裡。請在 Supabase 的 SQL Editor 把它加進 admins 表。"; return; }
@@ -144,9 +144,10 @@ async function boot() {
 function showLogin() { $("loginPanel").hidden = false; $("email").focus(); }
 $("loginForm").onsubmit = async e => {
   e.preventDefault(); $("loginErr").textContent = ""; $("btnLogin").disabled = true;
-  const { error } = await sb.auth.signInWithPassword({ email: $("email").value.trim(), password: $("password").value });
+  const acct = $("email").value.trim().toLowerCase(), email = acct.includes("@") ? acct : acct + "@" + (C.ADMIN_DOMAIN || "admin.forktone.app");   // 帳號在 Supabase 裡存成「帳號@admin.forktone.app」；直接打完整信箱也可以
+  const { error } = await sb.auth.signInWithPassword({ email, password: $("password").value });
   $("btnLogin").disabled = false;
-  if (error) { $("loginErr").textContent = /invalid/i.test(error.message) ? "Email 或密碼不對。" : "登入失敗：" + error.message; return; }
+  if (error) { $("loginErr").textContent = /invalid/i.test(error.message) ? "帳號或密碼不對。" : "登入失敗：" + error.message; return; }
   $("password").value = ""; $("loginPanel").hidden = true; boot();
 };
 $("btnLogout").onclick = async () => { await sb.auth.signOut(); location.reload(); };
